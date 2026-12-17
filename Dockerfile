@@ -112,11 +112,22 @@ ENV PATH="/usr/local/cargo/bin:${PATH}"
 RUN mkdir -p /usr/local/cargo \
     && printf '[target.x86_64-unknown-linux-gnu]\nlinker = "clang"\nrustflags = ["-C", "link-arg=-fuse-ld=mold"]\n' > /usr/local/cargo/config.toml
 
+# The pinned nightly is the one published on the stable release's date.
+# Nightlies are occasionally skipped, so fall back to the closest
+# earlier day that has one.
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none \
     && rustup set auto-self-update disable \
     && RUST_STABLE_DATE="$(curl -fsSL "https://static.rust-lang.org/dist/channel-rust-${RUST_STABLE_VERSION}.toml" | sed -n 's/^date = "\([0-9-]*\)"$/\1/p')" \
     && test -n "${RUST_STABLE_DATE}" \
-    && RUST_NIGHTLY_TOOLCHAIN="nightly-${RUST_STABLE_DATE}" \
+    && RUST_NIGHTLY_DATE="" \
+    && for back in 0 1 2 3 4 5 6 7; do \
+         candidate="$(date -u -d "${RUST_STABLE_DATE} - ${back} days" +%Y-%m-%d)"; \
+         if curl -fsSL -o /dev/null "https://static.rust-lang.org/dist/${candidate}/channel-rust-nightly.toml"; then \
+           RUST_NIGHTLY_DATE="${candidate}"; break; \
+         fi; \
+       done \
+    && test -n "${RUST_NIGHTLY_DATE}" \
+    && RUST_NIGHTLY_TOOLCHAIN="nightly-${RUST_NIGHTLY_DATE}" \
     && rustup toolchain install "${RUST_NIGHTLY_TOOLCHAIN}" \
     && RUST_HOST_TRIPLE="$(rustc +"${RUST_NIGHTLY_TOOLCHAIN}" -vV | sed -n 's/^host: //p')" \
     && rustup component add rust-src --toolchain "${RUST_NIGHTLY_TOOLCHAIN}" \
