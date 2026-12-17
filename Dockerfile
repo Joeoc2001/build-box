@@ -216,6 +216,26 @@ ARG WASYNTH_VERSION
 RUN curl -fsSL "https://github.com/Rerumu/Wasynth/releases/download/v${WASYNTH_VERSION}/wasm2luau" -o /usr/local/bin/wasm2luau \
     && chmod 0755 /usr/local/bin/wasm2luau
 
+# Luau tooling: the reference CLI (luau, luau-analyze, luau-ast,
+# luau-compile), the language server, the StyLua formatter and the
+# selene linter.
+ARG LUAU_VERSION
+ARG LUAU_LSP_VERSION
+ARG STYLUA_VERSION
+ARG SELENE_VERSION
+RUN for url in \
+      "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip" \
+      "https://github.com/JohnnyMorganz/luau-lsp/releases/download/${LUAU_LSP_VERSION}/luau-lsp-linux-x86_64.zip" \
+      "https://github.com/JohnnyMorganz/StyLua/releases/download/v${STYLUA_VERSION}/stylua-linux-x86_64.zip" \
+      "https://github.com/Kampfkarren/selene/releases/download/${SELENE_VERSION}/selene-${SELENE_VERSION}-linux.zip"; do \
+      curl -fsSL "${url}" -o /tmp/luau-tool.zip \
+      && unzip -q -o /tmp/luau-tool.zip -d /usr/local/bin \
+      || exit 1; \
+    done \
+    && rm /tmp/luau-tool.zip \
+    && chmod 0755 /usr/local/bin/luau /usr/local/bin/luau-analyze /usr/local/bin/luau-ast /usr/local/bin/luau-compile \
+       /usr/local/bin/luau-lsp /usr/local/bin/stylua /usr/local/bin/selene
+
 # -- Layer 7d: Roblox Studio (via Vinegar) -------------------------------
 # Vinegar loads GTK4/libadwaita at runtime and drives Wine, which needs
 # Vulkan (lavapipe when there is no GPU) and an X display (xvfb when

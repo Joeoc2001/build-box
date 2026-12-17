@@ -136,6 +136,10 @@ CARGO_NEXTEST_VERSION="$(crates_latest_version "cargo-nextest")"
 ROJO_VERSION="$(strip_prefix "$(github_latest_tag "rojo-rbx/rojo")" "v")"
 WASYNTH_VERSION="$(strip_prefix "$(github_latest_tag "Rerumu/Wasynth")" "v")"
 VINEGAR_VERSION="$(strip_prefix "$(github_latest_tag "vinegarhq/vinegar")" "v")"
+LUAU_VERSION="$(github_latest_tag "luau-lang/luau")"
+LUAU_LSP_VERSION="$(github_latest_tag "JohnnyMorganz/luau-lsp")"
+STYLUA_VERSION="$(strip_prefix "$(github_latest_tag "JohnnyMorganz/StyLua")" "v")"
+SELENE_VERSION="$(github_latest_tag "Kampfkarren/selene")"
 CUDA_VERSION="$(nvidia_latest_cuda_series)"
 PLAYWRIGHT_VERSION="$(mcr_latest_playwright_resolute_version)"
 TWIGGY_VERSION="$(crates_latest_version "twiggy")"
@@ -164,6 +168,10 @@ for value in \
   "${ROJO_VERSION}" \
   "${WASYNTH_VERSION}" \
   "${VINEGAR_VERSION}" \
+  "${LUAU_VERSION}" \
+  "${LUAU_LSP_VERSION}" \
+  "${STYLUA_VERSION}" \
+  "${SELENE_VERSION}" \
   "${CUDA_VERSION}" \
   "${PLAYWRIGHT_VERSION}" \
   "${TWIGGY_VERSION}" \
@@ -197,6 +205,10 @@ echo "  CARGO_NEXTEST_VERSION=${CARGO_NEXTEST_VERSION}"
 echo "  ROJO_VERSION=${ROJO_VERSION}"
 echo "  WASYNTH_VERSION=${WASYNTH_VERSION}"
 echo "  VINEGAR_VERSION=${VINEGAR_VERSION}"
+echo "  LUAU_VERSION=${LUAU_VERSION}"
+echo "  LUAU_LSP_VERSION=${LUAU_LSP_VERSION}"
+echo "  STYLUA_VERSION=${STYLUA_VERSION}"
+echo "  SELENE_VERSION=${SELENE_VERSION}"
 echo "  CUDA_VERSION=${CUDA_VERSION}"
 echo "  PLAYWRIGHT_VERSION=${PLAYWRIGHT_VERSION}"
 echo "  TWIGGY_VERSION=${TWIGGY_VERSION}"
@@ -230,6 +242,10 @@ docker buildx build \
   --build-arg "ROJO_VERSION=${ROJO_VERSION}" \
   --build-arg "WASYNTH_VERSION=${WASYNTH_VERSION}" \
   --build-arg "VINEGAR_VERSION=${VINEGAR_VERSION}" \
+  --build-arg "LUAU_VERSION=${LUAU_VERSION}" \
+  --build-arg "LUAU_LSP_VERSION=${LUAU_LSP_VERSION}" \
+  --build-arg "STYLUA_VERSION=${STYLUA_VERSION}" \
+  --build-arg "SELENE_VERSION=${SELENE_VERSION}" \
   --build-arg "CUDA_VERSION=${CUDA_VERSION}" \
   --build-arg "PLAYWRIGHT_VERSION=${PLAYWRIGHT_VERSION}" \
   --build-arg "TWIGGY_VERSION=${TWIGGY_VERSION}" \
