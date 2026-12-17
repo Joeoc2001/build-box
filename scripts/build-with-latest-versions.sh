@@ -133,6 +133,8 @@ WASM_PACK_VERSION="$(strip_prefix "$(github_latest_tag "wasm-bindgen/wasm-pack")
 BINARYEN_VERSION="$(strip_prefix "$(github_latest_tag "WebAssembly/binaryen")" "version_")"
 CARGO_ZIGBUILD_VERSION="$(strip_prefix "$(github_latest_tag "rust-cross/cargo-zigbuild")" "v")"
 CARGO_NEXTEST_VERSION="$(crates_latest_version "cargo-nextest")"
+ROJO_VERSION="$(strip_prefix "$(github_latest_tag "rojo-rbx/rojo")" "v")"
+WASYNTH_VERSION="$(strip_prefix "$(github_latest_tag "Rerumu/Wasynth")" "v")"
 CUDA_VERSION="$(nvidia_latest_cuda_series)"
 PLAYWRIGHT_VERSION="$(mcr_latest_playwright_noble_version)"
 TWIGGY_VERSION="$(crates_latest_version "twiggy")"
@@ -158,6 +160,8 @@ for value in \
   "${BINARYEN_VERSION}" \
   "${CARGO_ZIGBUILD_VERSION}" \
   "${CARGO_NEXTEST_VERSION}" \
+  "${ROJO_VERSION}" \
+  "${WASYNTH_VERSION}" \
   "${CUDA_VERSION}" \
   "${PLAYWRIGHT_VERSION}" \
   "${TWIGGY_VERSION}" \
@@ -188,6 +192,8 @@ echo "  WASM_PACK_VERSION=${WASM_PACK_VERSION}"
 echo "  BINARYEN_VERSION=${BINARYEN_VERSION}"
 echo "  CARGO_ZIGBUILD_VERSION=${CARGO_ZIGBUILD_VERSION}"
 echo "  CARGO_NEXTEST_VERSION=${CARGO_NEXTEST_VERSION}"
+echo "  ROJO_VERSION=${ROJO_VERSION}"
+echo "  WASYNTH_VERSION=${WASYNTH_VERSION}"
 echo "  CUDA_VERSION=${CUDA_VERSION}"
 echo "  PLAYWRIGHT_VERSION=${PLAYWRIGHT_VERSION}"
 echo "  TWIGGY_VERSION=${TWIGGY_VERSION}"
@@ -218,6 +224,8 @@ docker buildx build \
   --build-arg "BINARYEN_VERSION=${BINARYEN_VERSION}" \
   --build-arg "CARGO_ZIGBUILD_VERSION=${CARGO_ZIGBUILD_VERSION}" \
   --build-arg "CARGO_NEXTEST_VERSION=${CARGO_NEXTEST_VERSION}" \
+  --build-arg "ROJO_VERSION=${ROJO_VERSION}" \
+  --build-arg "WASYNTH_VERSION=${WASYNTH_VERSION}" \
   --build-arg "CUDA_VERSION=${CUDA_VERSION}" \
   --build-arg "PLAYWRIGHT_VERSION=${PLAYWRIGHT_VERSION}" \
   --build-arg "TWIGGY_VERSION=${TWIGGY_VERSION}" \

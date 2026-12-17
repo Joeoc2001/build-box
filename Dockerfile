@@ -189,6 +189,19 @@ ARG CARGO_NEXTEST_VERSION
 RUN curl -fsSL "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${CARGO_NEXTEST_VERSION}/cargo-nextest-${CARGO_NEXTEST_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
        | tar -xz -C /usr/local/cargo/bin/ cargo-nextest
 
+# -- Layer 7c: Roblox tooling --------------------------------------------
+# Rojo syncs a filesystem project into Roblox; wasm2luau (Wasynth)
+# translates WebAssembly modules into Luau source.
+ARG ROJO_VERSION
+RUN curl -fsSL "https://github.com/rojo-rbx/rojo/releases/download/v${ROJO_VERSION}/rojo-${ROJO_VERSION}-linux-x86_64.zip" -o /tmp/rojo.zip \
+    && unzip -q /tmp/rojo.zip rojo -d /usr/local/bin \
+    && chmod 0755 /usr/local/bin/rojo \
+    && rm /tmp/rojo.zip
+
+ARG WASYNTH_VERSION
+RUN curl -fsSL "https://github.com/Rerumu/Wasynth/releases/download/v${WASYNTH_VERSION}/wasm2luau" -o /usr/local/bin/wasm2luau \
+    && chmod 0755 /usr/local/bin/wasm2luau
+
 # -- Layer 8: AWS CLI ----------------------------------------------------
 ARG AWS_CLI_VERSION
 RUN curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-${AWS_CLI_VERSION}.zip" -o /tmp/awscliv2.zip \
