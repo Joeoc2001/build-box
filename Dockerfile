@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 
 ARG PLAYWRIGHT_VERSION=1.65.0
-FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble AS playwright-browsers
+FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-resolute AS playwright-browsers
 
-FROM ubuntu:24.04 AS base
+FROM ubuntu:26.04 AS base
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -20,10 +20,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
          sed -i 's|^deb http|deb [arch=amd64] http|' /etc/apt/sources.list; \
        fi \
     && printf '%s\n' \
-       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble main restricted universe multiverse" \
-       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-updates main restricted universe multiverse" \
-       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-security main restricted universe multiverse" \
-       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-backports main restricted universe multiverse" \
+       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports resolute main restricted universe multiverse" \
+       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports resolute-updates main restricted universe multiverse" \
+       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports resolute-security main restricted universe multiverse" \
+       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports resolute-backports main restricted universe multiverse" \
        > /etc/apt/sources.list.d/arm64-ports.list \
     && apt-get update && apt-get install -y --no-install-recommends \
     curl wget git jq ripgrep unzip ca-certificates gnupg xdg-utils ffmpeg \
@@ -39,17 +39,17 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash - \
     && curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg \
-    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu noble stable" > /etc/apt/sources.list.d/docker.list \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu resolute stable" > /etc/apt/sources.list.d/docker.list \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | gpg --dearmor -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
     && apt-get update && apt-get install -y --no-install-recommends nodejs docker-ce-cli gh
 
 # -- Layer 2b: NVIDIA CUDA userspace for GPU passthrough -----------------
 # Kernel drivers are provided by the host and mounted by nvidia-container-runtime.
-ARG CUDA_VERSION=12-6
+ARG CUDA_VERSION=13-5
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    wget -qO /tmp/cuda-keyring.deb "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb" \
+    wget -qO /tmp/cuda-keyring.deb "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2604/x86_64/cuda-keyring_1.1-1_all.deb" \
     && dpkg -i /tmp/cuda-keyring.deb \
     && rm /tmp/cuda-keyring.deb \
     && apt-get update && apt-get install -y --no-install-recommends \
@@ -161,6 +161,20 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     && mkdir /cargo-bin \
     && cp /usr/local/cargo/bin/twiggy /usr/local/cargo/bin/cargo-sweep /usr/local/cargo/bin/cargo-insta /usr/local/cargo/bin/wasm-bindgen /usr/local/cargo/bin/wasm-bindgen-test-runner /usr/local/cargo/bin/wasm2es6js /usr/local/cargo/bin/cargo-dylint /usr/local/cargo/bin/dylint-link /cargo-bin/
 
+# -- Stage: build Vinegar (Roblox Studio bootstrapper) -------------------
+# Roblox Studio has no Linux build; Vinegar runs it under its own Wine
+# build. Vinegar only publishes source and a Flatpak, so build it here.
+FROM base AS vinegar
+
+ARG VINEGAR_VERSION
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    --mount=type=cache,target=/root/go/pkg/mod,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    libvulkan-dev libglib2.0-dev-bin gettext \
+    && git clone --depth 1 --branch "v${VINEGAR_VERSION}" https://github.com/vinegarhq/vinegar.git /tmp/vinegar \
+    && make -C /tmp/vinegar install DESTDIR=/vinegar-root
+
 # -- Final stage ----------------------------------------------------------
 FROM base
 
@@ -201,6 +215,19 @@ RUN curl -fsSL "https://github.com/rojo-rbx/rojo/releases/download/v${ROJO_VERSI
 ARG WASYNTH_VERSION
 RUN curl -fsSL "https://github.com/Rerumu/Wasynth/releases/download/v${WASYNTH_VERSION}/wasm2luau" -o /usr/local/bin/wasm2luau \
     && chmod 0755 /usr/local/bin/wasm2luau
+
+# -- Layer 7d: Roblox Studio (via Vinegar) -------------------------------
+# Vinegar loads GTK4/libadwaita at runtime and drives Wine, which needs
+# Vulkan (lavapipe when there is no GPU) and an X display (xvfb when
+# headless). Wine and Studio itself are not baked in: Studio updates
+# weekly and Vinegar downloads both into $XDG_DATA_HOME/vinegar on the
+# first `xvfb-run vinegar run`.
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    libgtk-4-1 libadwaita-1-0 libvulkan1 mesa-vulkan-drivers libgl1 libgnutls30t64 \
+    xvfb xauth
+COPY --from=vinegar /vinegar-root/ /
 
 # -- Layer 8: AWS CLI ----------------------------------------------------
 ARG AWS_CLI_VERSION

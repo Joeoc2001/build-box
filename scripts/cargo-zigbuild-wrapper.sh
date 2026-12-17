@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-glibc_suffix="${CARGO_ZIGBUILD_GLIBC_SUFFIX:-.2.39}"
+glibc_suffix="${CARGO_ZIGBUILD_GLIBC_SUFFIX:-.2.43}"
 args=()
 expect_target=0
 
