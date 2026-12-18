@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 
 ARG PLAYWRIGHT_VERSION=1.65.0
-FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble AS playwright-browsers
+FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-resolute AS playwright-browsers
 
-FROM ubuntu:24.04 AS base
+FROM ubuntu:26.04 AS base
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -20,10 +20,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
          sed -i 's|^deb http|deb [arch=amd64] http|' /etc/apt/sources.list; \
        fi \
     && printf '%s\n' \
-       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble main restricted universe multiverse" \
-       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-updates main restricted universe multiverse" \
-       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-security main restricted universe multiverse" \
-       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-backports main restricted universe multiverse" \
+       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports resolute main restricted universe multiverse" \
+       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports resolute-updates main restricted universe multiverse" \
+       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports resolute-security main restricted universe multiverse" \
+       "deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports resolute-backports main restricted universe multiverse" \
        > /etc/apt/sources.list.d/arm64-ports.list \
     && apt-get update && apt-get install -y --no-install-recommends \
     curl wget git jq ripgrep unzip ca-certificates gnupg xdg-utils ffmpeg \
@@ -39,17 +39,17 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash - \
     && curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg \
-    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu noble stable" > /etc/apt/sources.list.d/docker.list \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu resolute stable" > /etc/apt/sources.list.d/docker.list \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | gpg --dearmor -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
     && apt-get update && apt-get install -y --no-install-recommends nodejs docker-ce-cli gh
 
 # -- Layer 2b: NVIDIA CUDA userspace for GPU passthrough -----------------
 # Kernel drivers are provided by the host and mounted by nvidia-container-runtime.
-ARG CUDA_VERSION=12-6
+ARG CUDA_VERSION=13-5
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    wget -qO /tmp/cuda-keyring.deb "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb" \
+    wget -qO /tmp/cuda-keyring.deb "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2604/x86_64/cuda-keyring_1.1-1_all.deb" \
     && dpkg -i /tmp/cuda-keyring.deb \
     && rm /tmp/cuda-keyring.deb \
     && apt-get update && apt-get install -y --no-install-recommends \
@@ -112,11 +112,22 @@ ENV PATH="/usr/local/cargo/bin:${PATH}"
 RUN mkdir -p /usr/local/cargo \
     && printf '[target.x86_64-unknown-linux-gnu]\nlinker = "clang"\nrustflags = ["-C", "link-arg=-fuse-ld=mold"]\n' > /usr/local/cargo/config.toml
 
+# The pinned nightly is the one published on the stable release's date.
+# Nightlies are occasionally skipped, so fall back to the closest
+# earlier day that has one.
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none \
     && rustup set auto-self-update disable \
     && RUST_STABLE_DATE="$(curl -fsSL "https://static.rust-lang.org/dist/channel-rust-${RUST_STABLE_VERSION}.toml" | sed -n 's/^date = "\([0-9-]*\)"$/\1/p')" \
     && test -n "${RUST_STABLE_DATE}" \
-    && RUST_NIGHTLY_TOOLCHAIN="nightly-${RUST_STABLE_DATE}" \
+    && RUST_NIGHTLY_DATE="" \
+    && for back in 0 1 2 3 4 5 6 7; do \
+         candidate="$(date -u -d "${RUST_STABLE_DATE} - ${back} days" +%Y-%m-%d)"; \
+         if curl -fsSL -o /dev/null "https://static.rust-lang.org/dist/${candidate}/channel-rust-nightly.toml"; then \
+           RUST_NIGHTLY_DATE="${candidate}"; break; \
+         fi; \
+       done \
+    && test -n "${RUST_NIGHTLY_DATE}" \
+    && RUST_NIGHTLY_TOOLCHAIN="nightly-${RUST_NIGHTLY_DATE}" \
     && rustup toolchain install "${RUST_NIGHTLY_TOOLCHAIN}" \
     && RUST_HOST_TRIPLE="$(rustc +"${RUST_NIGHTLY_TOOLCHAIN}" -vV | sed -n 's/^host: //p')" \
     && rustup component add rust-src --toolchain "${RUST_NIGHTLY_TOOLCHAIN}" \
@@ -161,6 +172,20 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     && mkdir /cargo-bin \
     && cp /usr/local/cargo/bin/twiggy /usr/local/cargo/bin/cargo-sweep /usr/local/cargo/bin/cargo-insta /usr/local/cargo/bin/wasm-bindgen /usr/local/cargo/bin/wasm-bindgen-test-runner /usr/local/cargo/bin/wasm2es6js /usr/local/cargo/bin/cargo-dylint /usr/local/cargo/bin/dylint-link /cargo-bin/
 
+# -- Stage: build Vinegar (Roblox Studio bootstrapper) -------------------
+# Roblox Studio has no Linux build; Vinegar runs it under its own Wine
+# build. Vinegar only publishes source and a Flatpak, so build it here.
+FROM base AS vinegar
+
+ARG VINEGAR_VERSION
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    --mount=type=cache,target=/root/go/pkg/mod,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    libvulkan-dev libglib2.0-dev-bin gettext \
+    && git clone --depth 1 --branch "v${VINEGAR_VERSION}" https://github.com/vinegarhq/vinegar.git /tmp/vinegar \
+    && make -C /tmp/vinegar install DESTDIR=/vinegar-root
+
 # -- Final stage ----------------------------------------------------------
 FROM base
 
@@ -188,6 +213,52 @@ RUN curl -fsSL "https://github.com/rust-cross/cargo-zigbuild/releases/download/v
 ARG CARGO_NEXTEST_VERSION
 RUN curl -fsSL "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${CARGO_NEXTEST_VERSION}/cargo-nextest-${CARGO_NEXTEST_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
        | tar -xz -C /usr/local/cargo/bin/ cargo-nextest
+
+# -- Layer 7c: Roblox tooling --------------------------------------------
+# Rojo syncs a filesystem project into Roblox; wasm2luau (Wasynth)
+# translates WebAssembly modules into Luau source.
+ARG ROJO_VERSION
+RUN curl -fsSL "https://github.com/rojo-rbx/rojo/releases/download/v${ROJO_VERSION}/rojo-${ROJO_VERSION}-linux-x86_64.zip" -o /tmp/rojo.zip \
+    && unzip -q /tmp/rojo.zip rojo -d /usr/local/bin \
+    && chmod 0755 /usr/local/bin/rojo \
+    && rm /tmp/rojo.zip
+
+ARG WASYNTH_VERSION
+RUN curl -fsSL "https://github.com/Rerumu/Wasynth/releases/download/v${WASYNTH_VERSION}/wasm2luau" -o /usr/local/bin/wasm2luau \
+    && chmod 0755 /usr/local/bin/wasm2luau
+
+# Luau tooling: the reference CLI (luau, luau-analyze, luau-ast,
+# luau-compile), the language server, the StyLua formatter and the
+# selene linter.
+ARG LUAU_VERSION
+ARG LUAU_LSP_VERSION
+ARG STYLUA_VERSION
+ARG SELENE_VERSION
+RUN for url in \
+      "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip" \
+      "https://github.com/JohnnyMorganz/luau-lsp/releases/download/${LUAU_LSP_VERSION}/luau-lsp-linux-x86_64.zip" \
+      "https://github.com/JohnnyMorganz/StyLua/releases/download/v${STYLUA_VERSION}/stylua-linux-x86_64.zip" \
+      "https://github.com/Kampfkarren/selene/releases/download/${SELENE_VERSION}/selene-${SELENE_VERSION}-linux.zip"; do \
+      curl -fsSL "${url}" -o /tmp/luau-tool.zip \
+      && unzip -q -o /tmp/luau-tool.zip -d /usr/local/bin \
+      || exit 1; \
+    done \
+    && rm /tmp/luau-tool.zip \
+    && chmod 0755 /usr/local/bin/luau /usr/local/bin/luau-analyze /usr/local/bin/luau-ast /usr/local/bin/luau-compile \
+       /usr/local/bin/luau-lsp /usr/local/bin/stylua /usr/local/bin/selene
+
+# -- Layer 7d: Roblox Studio (via Vinegar) -------------------------------
+# Vinegar loads GTK4/libadwaita at runtime and drives Wine, which needs
+# Vulkan (lavapipe when there is no GPU) and an X display (xvfb when
+# headless). Wine and Studio itself are not baked in: Studio updates
+# weekly and Vinegar downloads both into $XDG_DATA_HOME/vinegar on the
+# first `xvfb-run vinegar run`.
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    libgtk-4-1 libadwaita-1-0 libvulkan1 mesa-vulkan-drivers libgl1 libgnutls30t64 \
+    xvfb xauth
+COPY --from=vinegar /vinegar-root/ /
 
 # -- Layer 8: AWS CLI ----------------------------------------------------
 ARG AWS_CLI_VERSION

@@ -71,7 +71,7 @@ crates_latest_version() {
 }
 
 nvidia_latest_cuda_series() {
-  curl -fsSL "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/Packages.gz" |
+  curl -fsSL "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2604/x86_64/Packages.gz" |
     gzip -dc |
     awk '/^Package: cuda-toolkit-[0-9]+-[0-9]+$/ { print $2 }' |
     sed -E 's/^cuda-toolkit-//' |
@@ -86,12 +86,12 @@ gitlab_latest_tag() {
   curl -fsSL "https://gitlab.com/api/v4/projects/${encoded}/releases/permalink/latest" | jq -r '.tag_name'
 }
 
-mcr_latest_playwright_noble_version() {
+mcr_latest_playwright_resolute_version() {
   curl -fsSL "https://mcr.microsoft.com/v2/playwright/tags/list" |
     jq -r '[
       .tags[]
-      | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+-noble$"))
-      | capture("^v(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)-noble$").version
+      | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+-resolute$"))
+      | capture("^v(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)-resolute$").version
     ]
     | sort_by(split(".") | map(tonumber))
     | last'
@@ -133,8 +133,15 @@ WASM_PACK_VERSION="$(strip_prefix "$(github_latest_tag "wasm-bindgen/wasm-pack")
 BINARYEN_VERSION="$(strip_prefix "$(github_latest_tag "WebAssembly/binaryen")" "version_")"
 CARGO_ZIGBUILD_VERSION="$(strip_prefix "$(github_latest_tag "rust-cross/cargo-zigbuild")" "v")"
 CARGO_NEXTEST_VERSION="$(crates_latest_version "cargo-nextest")"
+ROJO_VERSION="$(strip_prefix "$(github_latest_tag "rojo-rbx/rojo")" "v")"
+WASYNTH_VERSION="$(strip_prefix "$(github_latest_tag "Rerumu/Wasynth")" "v")"
+VINEGAR_VERSION="$(strip_prefix "$(github_latest_tag "vinegarhq/vinegar")" "v")"
+LUAU_VERSION="$(github_latest_tag "luau-lang/luau")"
+LUAU_LSP_VERSION="$(github_latest_tag "JohnnyMorganz/luau-lsp")"
+STYLUA_VERSION="$(strip_prefix "$(github_latest_tag "JohnnyMorganz/StyLua")" "v")"
+SELENE_VERSION="$(github_latest_tag "Kampfkarren/selene")"
 CUDA_VERSION="$(nvidia_latest_cuda_series)"
-PLAYWRIGHT_VERSION="$(mcr_latest_playwright_noble_version)"
+PLAYWRIGHT_VERSION="$(mcr_latest_playwright_resolute_version)"
 TWIGGY_VERSION="$(crates_latest_version "twiggy")"
 CARGO_SWEEP_VERSION="$(crates_latest_version "cargo-sweep")"
 WASM_BINDGEN_VERSION="$(crates_latest_version "wasm-bindgen-cli")"
@@ -158,6 +165,13 @@ for value in \
   "${BINARYEN_VERSION}" \
   "${CARGO_ZIGBUILD_VERSION}" \
   "${CARGO_NEXTEST_VERSION}" \
+  "${ROJO_VERSION}" \
+  "${WASYNTH_VERSION}" \
+  "${VINEGAR_VERSION}" \
+  "${LUAU_VERSION}" \
+  "${LUAU_LSP_VERSION}" \
+  "${STYLUA_VERSION}" \
+  "${SELENE_VERSION}" \
   "${CUDA_VERSION}" \
   "${PLAYWRIGHT_VERSION}" \
   "${TWIGGY_VERSION}" \
@@ -188,6 +202,13 @@ echo "  WASM_PACK_VERSION=${WASM_PACK_VERSION}"
 echo "  BINARYEN_VERSION=${BINARYEN_VERSION}"
 echo "  CARGO_ZIGBUILD_VERSION=${CARGO_ZIGBUILD_VERSION}"
 echo "  CARGO_NEXTEST_VERSION=${CARGO_NEXTEST_VERSION}"
+echo "  ROJO_VERSION=${ROJO_VERSION}"
+echo "  WASYNTH_VERSION=${WASYNTH_VERSION}"
+echo "  VINEGAR_VERSION=${VINEGAR_VERSION}"
+echo "  LUAU_VERSION=${LUAU_VERSION}"
+echo "  LUAU_LSP_VERSION=${LUAU_LSP_VERSION}"
+echo "  STYLUA_VERSION=${STYLUA_VERSION}"
+echo "  SELENE_VERSION=${SELENE_VERSION}"
 echo "  CUDA_VERSION=${CUDA_VERSION}"
 echo "  PLAYWRIGHT_VERSION=${PLAYWRIGHT_VERSION}"
 echo "  TWIGGY_VERSION=${TWIGGY_VERSION}"
@@ -218,6 +239,13 @@ docker buildx build \
   --build-arg "BINARYEN_VERSION=${BINARYEN_VERSION}" \
   --build-arg "CARGO_ZIGBUILD_VERSION=${CARGO_ZIGBUILD_VERSION}" \
   --build-arg "CARGO_NEXTEST_VERSION=${CARGO_NEXTEST_VERSION}" \
+  --build-arg "ROJO_VERSION=${ROJO_VERSION}" \
+  --build-arg "WASYNTH_VERSION=${WASYNTH_VERSION}" \
+  --build-arg "VINEGAR_VERSION=${VINEGAR_VERSION}" \
+  --build-arg "LUAU_VERSION=${LUAU_VERSION}" \
+  --build-arg "LUAU_LSP_VERSION=${LUAU_LSP_VERSION}" \
+  --build-arg "STYLUA_VERSION=${STYLUA_VERSION}" \
+  --build-arg "SELENE_VERSION=${SELENE_VERSION}" \
   --build-arg "CUDA_VERSION=${CUDA_VERSION}" \
   --build-arg "PLAYWRIGHT_VERSION=${PLAYWRIGHT_VERSION}" \
   --build-arg "TWIGGY_VERSION=${TWIGGY_VERSION}" \
