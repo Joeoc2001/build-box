@@ -30,7 +30,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     build-essential g++ cmake make pkg-config clang mold lld \
     python3 python3-jinja2 python3-pip python3-venv \
     openjdk-21-jdk-headless \
-    libx11-dev libasound2-dev libudev-dev libxkbcommon-x11-0 libssl-dev libwayland-dev \
+    libx11-dev libasound2-dev libudev-dev libssl-dev libwayland-dev \
     libssl-dev:arm64 libudev-dev:arm64 libwayland-dev:arm64
 
 # -- Layer 2: External apt repos + packages (NodeSource, Docker, GH CLI) -
@@ -46,6 +46,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 # -- Layer 2b: NVIDIA CUDA userspace for GPU passthrough -----------------
 # Kernel drivers are provided by the host and mounted by nvidia-container-runtime.
+# NVIDIA_DRIVER_CAPABILITIES picks which parts of the driver it mounts: Vulkan
+# and OpenGL come with "graphics". (A host that uses CDI ignores it and mounts
+# whatever its CDI spec lists.)
 ARG CUDA_VERSION=13-5
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
@@ -62,7 +65,26 @@ ENV CUDA_HOME=/usr/local/cuda
 ENV PATH="${CUDA_HOME}/bin:${PATH}"
 ENV LD_LIBRARY_PATH="${CUDA_HOME}/compat:${CUDA_HOME}/lib64:${LD_LIBRARY_PATH}"
 ENV NVIDIA_VISIBLE_DEVICES=all
-ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility
+ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
+
+# -- Layer 2c: Graphics (Vulkan and X11) ---------------------------------
+# What a windowed Vulkan app such as a Bevy game needs at runtime. Most of
+# these are opened by name while the app runs, so a missing one breaks the app
+# rather than its build.
+#   - The host's NVIDIA driver needs libEGL and libXext from here.
+#   - Where that driver is absent or does not work, Vulkan silently falls back
+#     to Mesa's software renderer (llvmpipe). Setting VK_DRIVER_FILES to the
+#     driver's nvidia_icd.json makes apps fail instead. `vulkaninfo --summary`
+#     shows what they are offered.
+#   - winit opens the X11 libraries (libxrandr2: older versions only) and needs
+#     an X display: xvfb-run when headless.
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    libvulkan1 mesa-vulkan-drivers vulkan-tools \
+    libgl1 libegl1 libxext6 \
+    libx11-6 libx11-xcb1 libxcursor1 libxi6 libxrandr2 libxkbcommon-x11-0 \
+    xvfb xauth
 
 # -- Layer 3: Playwright CLI ---------------------------------------------
 # Other npm globals are installed in the final stage so that frequent
@@ -249,15 +271,13 @@ RUN for url in \
 
 # -- Layer 7d: Roblox Studio (via Vinegar) -------------------------------
 # Vinegar loads GTK4/libadwaita at runtime and drives Wine, which needs
-# Vulkan (lavapipe when there is no GPU) and an X display (xvfb when
-# headless). Wine and Studio itself are not baked in: Studio updates
-# weekly and Vinegar downloads both into $XDG_DATA_HOME/vinegar on the
-# first `xvfb-run vinegar run`.
+# Vulkan and an X display (both from Layer 2c). Wine and Studio itself are
+# not baked in: Studio updates weekly and Vinegar downloads both into
+# $XDG_DATA_HOME/vinegar on the first `xvfb-run vinegar run`.
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-    libgtk-4-1 libadwaita-1-0 libvulkan1 mesa-vulkan-drivers libgl1 libgnutls30t64 \
-    xvfb xauth
+    libgtk-4-1 libadwaita-1-0 libgnutls30t64
 COPY --from=vinegar /vinegar-root/ /
 
 # -- Layer 8: AWS CLI ----------------------------------------------------
