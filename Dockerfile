@@ -49,6 +49,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 # NVIDIA_DRIVER_CAPABILITIES picks which parts of the driver it mounts: Vulkan
 # and OpenGL come with "graphics". (A host that uses CDI ignores it and mounts
 # whatever its CDI spec lists.)
+# cuda-compat is left out on purpose. It is a second copy of the driver's
+# libcuda, for running this CUDA version on an older driver, and does not support
+# GeForce cards: there it hides the working libcuda and breaks CUDA.
 ARG CUDA_VERSION=13-5
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
@@ -57,13 +60,13 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && rm /tmp/cuda-keyring.deb \
     && apt-get update && apt-get install -y --no-install-recommends \
     "cuda-toolkit-${CUDA_VERSION}" \
-    "cuda-compat-${CUDA_VERSION}" \
     && CUDA_DOTTED="$(printf '%s' "${CUDA_VERSION}" | tr '-' '.')" \
     && ln -sfn "/usr/local/cuda-${CUDA_DOTTED}" /usr/local/cuda
 
 ENV CUDA_HOME=/usr/local/cuda
 ENV PATH="${CUDA_HOME}/bin:${PATH}"
-ENV LD_LIBRARY_PATH="${CUDA_HOME}/compat:${CUDA_HOME}/lib64:${LD_LIBRARY_PATH}"
+# No trailing colon: it would add the current directory to the search path.
+ENV LD_LIBRARY_PATH="${CUDA_HOME}/lib64"
 ENV NVIDIA_VISIBLE_DEVICES=all
 ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
 
