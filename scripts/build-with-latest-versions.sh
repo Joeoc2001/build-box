@@ -57,6 +57,16 @@ aws_cli_latest_version() {
     tail -n1
 }
 
+# WebKit's stable releases are tagged by its GTK port. An odd minor version
+# (e.g. 2.55.x) is a development snapshot.
+webkitgtk_latest_stable_version() {
+  git ls-remote --tags --refs "https://github.com/WebKit/WebKit.git" 'webkitgtk-2.*' |
+    sed -E 's|.*refs/tags/webkitgtk-||' |
+    grep -E '^2\.[0-9]*[02468]\.[0-9]+$' |
+    sort -V |
+    tail -n1
+}
+
 # nodejs.org lists pre-releases (e.g. v27.0.0-alpha) which NodeSource
 # doesn't ship, so pick the newest non-prerelease major.
 node_latest_major() {
@@ -140,6 +150,7 @@ LUAU_VERSION="$(github_latest_tag "luau-lang/luau")"
 LUAU_LSP_VERSION="$(github_latest_tag "JohnnyMorganz/luau-lsp")"
 STYLUA_VERSION="$(strip_prefix "$(github_latest_tag "JohnnyMorganz/StyLua")" "v")"
 SELENE_VERSION="$(github_latest_tag "Kampfkarren/selene")"
+WEBKITGTK_VERSION="$(webkitgtk_latest_stable_version)"
 CUDA_VERSION="$(nvidia_latest_cuda_series)"
 PLAYWRIGHT_VERSION="$(mcr_latest_playwright_resolute_version)"
 TWIGGY_VERSION="$(crates_latest_version "twiggy")"
@@ -172,6 +183,7 @@ for value in \
   "${LUAU_LSP_VERSION}" \
   "${STYLUA_VERSION}" \
   "${SELENE_VERSION}" \
+  "${WEBKITGTK_VERSION}" \
   "${CUDA_VERSION}" \
   "${PLAYWRIGHT_VERSION}" \
   "${TWIGGY_VERSION}" \
@@ -209,6 +221,7 @@ echo "  LUAU_VERSION=${LUAU_VERSION}"
 echo "  LUAU_LSP_VERSION=${LUAU_LSP_VERSION}"
 echo "  STYLUA_VERSION=${STYLUA_VERSION}"
 echo "  SELENE_VERSION=${SELENE_VERSION}"
+echo "  WEBKITGTK_VERSION=${WEBKITGTK_VERSION}"
 echo "  CUDA_VERSION=${CUDA_VERSION}"
 echo "  PLAYWRIGHT_VERSION=${PLAYWRIGHT_VERSION}"
 echo "  TWIGGY_VERSION=${TWIGGY_VERSION}"
@@ -246,6 +259,7 @@ docker buildx build \
   --build-arg "LUAU_LSP_VERSION=${LUAU_LSP_VERSION}" \
   --build-arg "STYLUA_VERSION=${STYLUA_VERSION}" \
   --build-arg "SELENE_VERSION=${SELENE_VERSION}" \
+  --build-arg "WEBKITGTK_VERSION=${WEBKITGTK_VERSION}" \
   --build-arg "CUDA_VERSION=${CUDA_VERSION}" \
   --build-arg "PLAYWRIGHT_VERSION=${PLAYWRIGHT_VERSION}" \
   --build-arg "TWIGGY_VERSION=${TWIGGY_VERSION}" \
