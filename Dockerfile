@@ -211,6 +211,41 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && git clone --depth 1 --branch "v${VINEGAR_VERSION}" https://github.com/vinegarhq/vinegar.git /tmp/vinegar \
     && make -C /tmp/vinegar install DESTDIR=/vinegar-root
 
+# -- Stage: build wgslc (WebKit's WGSL compiler) -------------------------
+# WebKit doesn't publish wgslc, so build it here. Upstream's CMake links it
+# to all of JavaScriptCore, but it only uses WTF, WebKit's base library.
+# Replacing Source/CMakeLists.txt with just those parts, and an alias in
+# JavaScriptCore's place, saves compiling a whole JavaScript engine.
+FROM base AS wgslc
+
+# In its own step because the apt cache stays locked until a step ends, and
+# other stages would wait for the whole compile.
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    ninja-build ruby libicu-dev
+
+# ENABLE_STATIC_JSC also makes WTF a static library, which wgslc needs in
+# order to link it through the alias.
+ARG WEBKITGTK_VERSION
+RUN git clone --depth 1 --filter=blob:none --sparse --branch "webkitgtk-${WEBKITGTK_VERSION}" https://github.com/WebKit/WebKit.git /tmp/webkit \
+    && git -C /tmp/webkit sparse-checkout set Source/bmalloc Source/cmake Source/WTF Source/WebGPU/WGSL Tools/Scripts \
+    && printf '%s\n' \
+       'add_subdirectory(bmalloc)' \
+       'add_subdirectory(WTF)' \
+       'add_library(JavaScriptCore INTERFACE)' \
+       'target_link_libraries(JavaScriptCore INTERFACE WebKit::WTF)' \
+       'add_library(WebKit::JavaScriptCore ALIAS JavaScriptCore)' \
+       'add_subdirectory(WebGPU/WGSL)' \
+       > /tmp/webkit/Source/CMakeLists.txt \
+    && cmake -S /tmp/webkit -B /tmp/webkit/build -G Ninja \
+       -DCMAKE_BUILD_TYPE=Release \
+       -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+       -DPORT=JSCOnly -DENABLE_STATIC_JSC=ON -DENABLE_TOOLS=OFF \
+    && ninja -C /tmp/webkit/build wgslc \
+    && mv /tmp/webkit/build/bin/wgslc /usr/local/bin/ \
+    && rm -rf /tmp/webkit
+
 # -- Final stage ----------------------------------------------------------
 FROM base
 
@@ -282,6 +317,14 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
     libgtk-4-1 libadwaita-1-0 libgnutls30t64
 COPY --from=vinegar /vinegar-root/ /
+
+# -- Layer 7e: wgslc -----------------------------------------------------
+# Checks a WGSL shader with WebKit's compiler, the one behind Safari's
+# WebGPU. --dump-generated-code also prints the Metal source it produces.
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends libicu78
+COPY --from=wgslc /usr/local/bin/wgslc /usr/local/bin/
 
 # -- Layer 8: AWS CLI ----------------------------------------------------
 ARG AWS_CLI_VERSION
